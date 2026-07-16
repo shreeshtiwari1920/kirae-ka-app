@@ -68,8 +68,8 @@ const styles = StyleSheet.create({
   field: { backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.md, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border },
   label: { fontSize: 11, color: theme.color.muted, marginBottom: 4 },
   input: { fontSize: 16, color: theme.color.onSurface, paddingVertical: 4 },
-  footer: { padding: theme.spacing.lg, borderTopWidth: 1, borderTopColor: theme.color.border, backgroundColor: theme.color.surfaceSecondary },
-  save: { backgroundColor: theme.color.brand, paddingVertical: 14, borderRadius: theme.radius.md, alignItems: 'center' },
+  footer: { padding: theme.spacing.lg },
+  save: { backgroundColor: theme.color.brand, paddingVertical: 16, borderRadius: theme.radius.md, alignItems: 'center', marginTop: theme.spacing.md },
   saveText: { color: theme.color.onBrandPrimary, fontWeight: '600', fontSize: 16 },
   err: { color: theme.color.error, textAlign: 'center' },
 });

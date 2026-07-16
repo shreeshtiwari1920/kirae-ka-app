@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl, Image } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl, Image, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -120,8 +120,11 @@ function TenantHome() {
   const [bills, setBills] = useState<any[]>([]);
   const [elec, setElec] = useState<any[]>([]);
   const [tenant, setTenant] = useState<any>(null);
+  const [ownerVpa, setOwnerVpa] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [elecActing, setElecActing] = useState(false);
+  const [elecNotice, setElecNotice] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -139,6 +142,13 @@ function TenantHome() {
       setTenant(tRes.tenant);
       setBills(bRes.bills);
       setElec(eRes.entries);
+      // Peek owner VPA via any bill (if exists) — fallback null
+      if (bRes.bills.length > 0) {
+        try {
+          const bd = await api(`/bills/${bRes.bills[0].bill_id}`);
+          setOwnerVpa(bd.owner_vpa || null);
+        } catch {}
+      }
     } catch (e: any) {
       setErr(e.message);
     } finally {
@@ -165,6 +175,31 @@ function TenantHome() {
   const elecOutstanding = elec[0]?.outstanding || 0;
   const totalDue = pendingBills.reduce((s, b) => s + b.total_amt, 0) + elecOutstanding;
 
+  const payElectricityUpi = async () => {
+    setElecNotice(null);
+    if (!ownerVpa) {
+      setElecNotice('Your owner hasn\'t set up their UPI ID yet. Ask them to add it in Profile.');
+      return;
+    }
+    if (elecOutstanding <= 0) return;
+    const url = `upi://pay?pa=${encodeURIComponent(ownerVpa)}&pn=${encodeURIComponent('KiraeKa Owner')}&am=${elecOutstanding}&cu=INR&tn=${encodeURIComponent('Electricity dues')}`;
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) await Linking.openURL(url);
+      else setElecNotice('No UPI app found on this device. Pay from your bank app and then tap "I\'ve paid" below.');
+    } catch { setElecNotice('Could not open UPI app.'); }
+  };
+
+  const markElectricityPaid = async () => {
+    if (!user?.linked_tenant_id) return;
+    setElecActing(true); setElecNotice(null);
+    try {
+      await api(`/tenants/${user.linked_tenant_id}/electricity/mark-paid`, { method: 'POST' });
+      await load();
+      setElecNotice('Marked as paid. Your owner will verify shortly.');
+    } catch (e: any) { setElecNotice(e.message); } finally { setElecActing(false); }
+  };
+
   return (
     <SafeAreaView style={styles.c} edges={['top']} testID="tenant-home">
       <FlatList
@@ -190,6 +225,26 @@ function TenantHome() {
                   </View>
                 </View>
               </View>
+              {elecOutstanding > 0 ? (
+                <View style={styles.elecCard} testID="tenant-electricity-card">
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.sm }}>
+                    <Ionicons name="flash" size={18} color={theme.color.warning} />
+                    <Text style={styles.elecCardTitle}>Electricity Dues</Text>
+                  </View>
+                  <Text style={styles.elecCardAmount}>{fmtINR(elecOutstanding)}</Text>
+                  <Text style={styles.elecCardSub}>outstanding at ₹{tenant?.rate_per_unit}/unit</Text>
+                  {elecNotice ? <Text style={styles.notice}>{elecNotice}</Text> : null}
+                  <View style={{ flexDirection: 'row', gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
+                    <Pressable testID="pay-electricity-upi-btn" onPress={payElectricityUpi} style={styles.elecPayBtn}>
+                      <Ionicons name="phone-portrait-outline" size={16} color={theme.color.onBrandPrimary} />
+                      <Text style={styles.elecPayText}>Pay via UPI</Text>
+                    </Pressable>
+                    <Pressable testID="mark-electricity-paid-btn" disabled={elecActing} onPress={markElectricityPaid} style={styles.elecMarkBtn}>
+                      {elecActing ? <ActivityIndicator size="small" color={theme.color.onSurface} /> : <Text style={styles.elecMarkText}>I&apos;ve paid</Text>}
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
               <Text style={styles.sectionTitle}>Bills</Text>
               {err ? <Text style={styles.err}>{err}</Text> : null}
             </View>
@@ -270,4 +325,13 @@ const styles = StyleSheet.create({
   billCard: { flexDirection: 'row', backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.lg, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border, alignItems: 'center' },
   billPeriod: { fontSize: 12, color: theme.color.muted },
   billAmount: { fontSize: 18, fontWeight: '700', color: theme.color.onSurface, marginTop: 4 },
+  elecCard: { backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.lg, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.warning },
+  elecCardTitle: { fontSize: 14, fontWeight: '700', color: theme.color.onSurface },
+  elecCardAmount: { fontSize: 26, fontWeight: '700', color: theme.color.onSurface },
+  elecCardSub: { fontSize: 12, color: theme.color.muted, marginTop: 2 },
+  elecPayBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.color.brand, paddingVertical: 12, borderRadius: theme.radius.md },
+  elecPayText: { color: theme.color.onBrandPrimary, fontWeight: '600', fontSize: 13 },
+  elecMarkBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border, backgroundColor: theme.color.surface },
+  elecMarkText: { color: theme.color.onSurface, fontWeight: '600', fontSize: 13 },
+  notice: { color: theme.color.warning, fontSize: 12, marginTop: theme.spacing.sm },
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -68,7 +68,7 @@ export default function Onboarding() {
         </Pressable>
       </View>
       {err ? <Text style={styles.err} testID="onboarding-error">{err}</Text> : null}
-      <Pressable testID="onboarding-logout" onPress={logout} style={{ padding: theme.spacing.md, alignItems: 'center' }}>
+      <Pressable testID="onboarding-logout" onPress={async () => { await logout(); router.replace('/login'); }} style={{ padding: theme.spacing.md, alignItems: 'center' }}>
         <Text style={{ color: theme.color.muted }}>Not you? Sign out</Text>
       </Pressable>
     </SafeAreaView>

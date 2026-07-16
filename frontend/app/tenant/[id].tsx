@@ -86,7 +86,10 @@ export default function TenantDetail() {
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} testID="back-btn"><Ionicons name="chevron-back" size={26} color={theme.color.onSurface} /></Pressable>
         <Text style={styles.headerTitle}>{tenant.name}</Text>
-        <Pressable onPress={deleteTenant} testID="delete-tenant-btn"><Ionicons name="trash-outline" size={22} color={theme.color.error} /></Pressable>
+        <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
+          <Pressable onPress={() => router.push(`/tenant/edit?id=${id}`)} testID="edit-tenant-btn"><Ionicons name="create-outline" size={22} color={theme.color.brand} /></Pressable>
+          <Pressable onPress={deleteTenant} testID="delete-tenant-btn"><Ionicons name="trash-outline" size={22} color={theme.color.error} /></Pressable>
+        </View>
       </View>
       <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}>
         <View style={styles.summary}>

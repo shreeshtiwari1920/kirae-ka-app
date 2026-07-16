@@ -577,6 +577,47 @@ async def create_electricity(tenant_id: str, payload: ElectricityCreate, authori
     return {"entry": doc}
 
 
+@api.post("/tenants/{tenant_id}/electricity/mark-paid")
+async def tenant_mark_electricity_paid(tenant_id: str, authorization: Optional[str] = Header(None)):
+    """Tenant marks their current electricity outstanding as paid via UPI.
+    Creates a settlement entry (no new units consumed) with amount_paid = outstanding.
+    Owner sees this immediately and can edit/delete it if the actual UPI transfer didn't land.
+    """
+    user = await get_user_by_token(parse_bearer(authorization))
+    t = await db.tenants.find_one({"tenant_id": tenant_id}, {"_id": 0})
+    if not t:
+        raise HTTPException(404, "Tenant not found")
+    if user["user_id"] != t.get("linked_user_id"):
+        raise HTTPException(403, "Tenant only")
+    last = await db.electricity.find({"tenant_id": tenant_id}, {"_id": 0}).sort("created_at", -1).to_list(1)
+    if not last or last[0]["outstanding"] <= 0:
+        raise HTTPException(400, "No electricity outstanding")
+    prev_reading = last[0]["current_reading"]
+    prev_outstanding = last[0]["outstanding"]
+    entry = {
+        "entry_id": make_id("elec"),
+        "tenant_id": tenant_id,
+        "owner_id": t["owner_id"],
+        "previous_reading": prev_reading,
+        "current_reading": prev_reading,
+        "units_consumed": 0,
+        "rate_per_unit": t["rate_per_unit"],
+        "bill_amount": 0,
+        "amount_paid": prev_outstanding,
+        "outstanding": 0,
+        "note": f"Marked paid by {user.get('name') or t['name']}",
+        "created_at": now_utc(),
+    }
+    await db.electricity.insert_one(entry)
+    entry.pop("_id", None)
+    await add_notification(
+        t["owner_id"],
+        f"{user.get('name') or t['name']} marked ₹{prev_outstanding} electricity as paid — verify on your bank app.",
+        "electricity_marked_paid",
+    )
+    return {"entry": entry}
+
+
 # ---------- Notifications ----------
 @api.get("/notifications")
 async def list_notifications(authorization: Optional[str] = Header(None)):

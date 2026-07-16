@@ -34,27 +34,25 @@ export default function AddTenant() {
   };
 
   return (
-    <SafeAreaView style={styles.c} edges={['top']} testID="add-tenant-screen">
+    <SafeAreaView style={styles.c} edges={['top', 'bottom']} testID="add-tenant-screen">
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} testID="cancel-btn"><Ionicons name="close" size={26} color={theme.color.onSurface} /></Pressable>
         <Text style={styles.headerTitle}>Add Tenant</Text>
         <View style={{ width: 26 }} />
       </View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }} keyboardShouldPersistTaps="handled">
           <Field label="Full name" testID="tenant-name" value={name} onChangeText={setName} placeholder="Rahul Sharma" />
           <Field label="Phone number (used to link their account)" testID="tenant-phone" value={phone} onChangeText={setPhone} placeholder="10-digit mobile e.g. 9876543210" keyboardType="phone-pad" />
           <Field label="Room number" testID="tenant-room" value={room} onChangeText={setRoom} placeholder="101" />
           <Field label="Monthly rent (₹)" testID="tenant-rent" value={rent} onChangeText={setRent} placeholder="9000" keyboardType="numeric" />
           <Field label="Electricity rate (₹/unit)" testID="tenant-rate" value={rate} onChangeText={setRate} placeholder="8" keyboardType="decimal-pad" />
           {err ? <Text style={styles.err}>{err}</Text> : null}
+          <Pressable testID="save-tenant-btn" disabled={!canSave || saving} onPress={submit} style={[styles.save, (!canSave || saving) && { opacity: 0.5 }]}>
+            {saving ? <ActivityIndicator color={theme.color.onBrandPrimary} /> : <Text style={styles.saveText}>Add Tenant</Text>}
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
-      <View style={styles.footer}>
-        <Pressable testID="save-tenant-btn" disabled={!canSave || saving} onPress={submit} style={[styles.save, (!canSave || saving) && { opacity: 0.5 }]}>
-          {saving ? <ActivityIndicator color={theme.color.onBrandPrimary} /> : <Text style={styles.saveText}>Add Tenant</Text>}
-        </Pressable>
-      </View>
     </SafeAreaView>
   );
 }
@@ -79,8 +77,8 @@ const styles = StyleSheet.create({
   field: { backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.md, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border },
   label: { fontSize: 11, color: theme.color.muted, marginBottom: 4 },
   input: { fontSize: 16, color: theme.color.onSurface, paddingVertical: 4 },
-  footer: { padding: theme.spacing.lg, borderTopWidth: 1, borderTopColor: theme.color.border, backgroundColor: theme.color.surfaceSecondary },
-  save: { backgroundColor: theme.color.brand, paddingVertical: 14, borderRadius: theme.radius.md, alignItems: 'center' },
+  footer: { padding: theme.spacing.lg },
+  save: { backgroundColor: theme.color.brand, paddingVertical: 16, borderRadius: theme.radius.md, alignItems: 'center', marginTop: theme.spacing.md },
   saveText: { color: theme.color.onBrandPrimary, fontWeight: '600', fontSize: 16 },
   err: { color: theme.color.error, textAlign: 'center', marginTop: theme.spacing.md },
 });

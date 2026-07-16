@@ -1,0 +1,28 @@
+{
+  "summary": "KiraeKa full regression: 11/11 backend pytest passed + 14/14 frontend UI checks passed. All 4 reported bugs verified fixed: (1) Edit Tenant screen exists with rate-change-notice; PATCH updates rate and NEW electricity entries use new rate while OLD entries retain original rate_per_unit. (2) Onboarding 'Sign out' now correctly navigates back to /login. (3) Tenant electricity mark-paid endpoint works (403 for owner, 400 when no outstanding, success reduces outstanding to 0, notification sent to owner); UI buttons pay-electricity-upi-btn + mark-electricity-paid-btn both present on tenant home. (4) All three save buttons (save-tenant-btn y=491, save-bill-btn y=411, save-elec-btn y=778, save-edit-tenant-btn y=559) render within 390x844 viewport. Phone+OTP dev-mode flow works end-to-end including 123456 shortcut and auto-linking on tenant login. Deprecated packages check: none detected (no expo-av/expo-barcode-scanner/expo-background-fetch usage).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' (RN Web deprecation) — cosmetic only, non-blocking."},
+      {"component": "props.pointerEvents", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents' — cosmetic only, non-blocking."}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_kiraeka_phone.py", "/app/test_reports/pytest/kiraeka_phone.xml"],
+  "action_items": [
+    "(Optional cleanup) Migrate any remaining shadow* style props to boxShadow and props.pointerEvents to style.pointerEvents to silence RN Web deprecation warnings. Non-blocking."
+  ],
+  "critical_code_review_comments": [
+    "server.py `_tenant_pending_amount` counts BOTH 'pending' and 'marked_paid' as outstanding — correct behavior since owner hasn't confirmed yet.",
+    "Auto-link on tenant login: create_tenant only auto-links if user has no role; verify-otp auto-links unclaimed tenant slot when the user record is first created. Both paths tested — working."
+  ],
+  "updated_files": ["/app/backend/tests/test_kiraeka_phone.py"],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% (14/14)"},
+  "seed_data_creation": "Used existing /api/seed/demo endpoint (3 tenants +919000000101/102/103). Test users are ephemeral random phones — no manual seeding required.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend pytest at /app/backend/tests/test_kiraeka_phone.py covers: phone+OTP (send/verify/shortcut/wrong/me/set-role-twice/seed), edit-tenant rate historical preservation, tenant electricity mark-paid (403/400/success/notification), and full owner->tenant lifecycle. Frontend Playwright uses viewport 390x844, OTP shortcut '123456'. Seeded tenant phones: 9000000101/102/103. All 4 originally-reported bugs are verified fixed and green.",
+  "rca_of_issue": "N/A — this run was a verification pass on E1's fixes; no bugs reproduced."
+}

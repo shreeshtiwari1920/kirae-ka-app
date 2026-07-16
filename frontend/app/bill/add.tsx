@@ -39,14 +39,14 @@ export default function AddBill() {
   };
 
   return (
-    <SafeAreaView style={styles.c} edges={['top']} testID="add-bill-screen">
+    <SafeAreaView style={styles.c} edges={['top', 'bottom']} testID="add-bill-screen">
       <View style={styles.header}>
         <Pressable onPress={() => router.back()}><Ionicons name="close" size={26} color={theme.color.onSurface} /></Pressable>
         <Text style={styles.headerTitle}>New Bill</Text>
         <View style={{ width: 26 }} />
       </View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
             <F label="Period from" testID="bill-from" style={{ flex: 1 }} value={from} onChangeText={setFrom} placeholder="YYYY-MM-DD" />
             <F label="Period to" testID="bill-to" style={{ flex: 1 }} value={to} onChangeText={setTo} placeholder="YYYY-MM-DD" />
@@ -55,13 +55,11 @@ export default function AddBill() {
           <F label="Late fee (₹)" testID="bill-late" value={lateFee} onChangeText={setLateFee} placeholder="0" keyboardType="numeric" />
           <F label="Grace period (days)" testID="bill-grace" value={grace} onChangeText={setGrace} placeholder="5" keyboardType="numeric" />
           {err ? <Text style={styles.err}>{err}</Text> : null}
+          <Pressable testID="save-bill-btn" disabled={!rent || saving} onPress={submit} style={[styles.save, (!rent || saving) && { opacity: 0.5 }]}>
+            {saving ? <ActivityIndicator color={theme.color.onBrandPrimary} /> : <Text style={styles.saveText}>Create Bill</Text>}
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
-      <View style={styles.footer}>
-        <Pressable testID="save-bill-btn" disabled={!rent || saving} onPress={submit} style={[styles.save, (!rent || saving) && { opacity: 0.5 }]}>
-          {saving ? <ActivityIndicator color={theme.color.onBrandPrimary} /> : <Text style={styles.saveText}>Create Bill</Text>}
-        </Pressable>
-      </View>
     </SafeAreaView>
   );
 }
@@ -82,8 +80,8 @@ const styles = StyleSheet.create({
   field: { backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.md, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border },
   label: { fontSize: 11, color: theme.color.muted, marginBottom: 4 },
   input: { fontSize: 16, color: theme.color.onSurface, paddingVertical: 4 },
-  footer: { padding: theme.spacing.lg, borderTopWidth: 1, borderTopColor: theme.color.border, backgroundColor: theme.color.surfaceSecondary },
-  save: { backgroundColor: theme.color.brand, paddingVertical: 14, borderRadius: theme.radius.md, alignItems: 'center' },
+  footer: { padding: theme.spacing.lg },
+  save: { backgroundColor: theme.color.brand, paddingVertical: 16, borderRadius: theme.radius.md, alignItems: 'center', marginTop: theme.spacing.md },
   saveText: { color: theme.color.onBrandPrimary, fontWeight: '600', fontSize: 16 },
   err: { color: theme.color.error, textAlign: 'center', marginTop: theme.spacing.md },
 });

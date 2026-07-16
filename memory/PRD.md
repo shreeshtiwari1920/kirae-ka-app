@@ -4,12 +4,12 @@
 **Stack (this build):** Expo (React Native) + FastAPI + MongoDB. (Original spec was Flutter + Firebase — adapted to Emergent platform.)
 
 ## Goal
-Give a small landlord (Owner) and their tenant (Tenant) a single, shared, timestamped source of truth for rent + electricity dues, with two payment paths: UPI deep link (Path A, zero cost) and Razorpay in-app (Path B, currently stubbed).
+Give a small landlord (Owner) and their tenant (Tenant) a single, shared, timestamped source of truth for rent + electricity dues, with UPI deep-link payment (Path A) as the only in-app payment option. Razorpay was explicitly removed per user request.
 
 ## Users & Auth
-- **Owner** — creates tenant slots, bills, electricity readings; confirms manually-reported payments.
-- **Tenant** — auto-linked by email when they log in; sees pending dues; pays via UPI or in-app; marks as paid.
-- **Auth:** Emergent-managed Google OAuth. On first login, user picks role. Tenant auto-link happens when their email matches an unclaimed tenant slot.
+- **Owner** — creates tenant slots, bills, electricity readings; confirms tenant-reported payments.
+- **Tenant** — auto-linked by phone number when they log in; sees pending dues; pays via UPI; marks as paid.
+- **Auth:** Phone + 6-digit OTP. Currently DEV-MODE (OTP returned in API response + logged; universal shortcut `123456`). Swap to Twilio/MSG91/Firebase in one endpoint later.
 
 ## Core flows implemented
 1. Google sign-in → role picker (owner/tenant).

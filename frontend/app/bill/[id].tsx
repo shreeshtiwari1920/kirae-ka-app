@@ -42,7 +42,7 @@ export default function BillDetail() {
       if (supported) {
         await Linking.openURL(url);
       } else {
-        setNotice('No UPI app found. Try the in-app payment option.');
+        setNotice('No UPI app found on this device. Pay from your bank app and then tap "I\'ve paid" below.');
       }
     } catch {
       setNotice('Could not open UPI app.');
@@ -52,15 +52,6 @@ export default function BillDetail() {
   const markPaid = async () => {
     setActing('mark');
     try { await api(`/bills/${bill.bill_id}/mark-paid`, { method: 'POST' }); await load(); } catch (e: any) { setNotice(e.message); } finally { setActing(null); }
-  };
-
-  const payOnlineStub = async () => {
-    setActing('online');
-    try {
-      const res = await api(`/bills/${bill.bill_id}/pay-online-stub`, { method: 'POST' });
-      setNotice(res.message || 'Payment successful (stub)');
-      await load();
-    } catch (e: any) { setNotice(e.message); } finally { setActing(null); }
   };
 
   const confirm = async () => {
@@ -111,17 +102,6 @@ export default function BillDetail() {
                 <Text style={styles.payBtnTitle}>Pay via UPI</Text>
                 <Text style={styles.payBtnSub}>Opens your UPI app · Zero fees</Text>
               </View>
-            </Pressable>
-            <Pressable testID="pay-online-btn" disabled={acting === 'online'} onPress={payOnlineStub} style={[styles.payBtnSecondary]}>
-              {acting === 'online' ? <ActivityIndicator color={theme.color.brand} /> : (
-                <>
-                  <Ionicons name="card-outline" size={20} color={theme.color.brand} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.payBtnTitle2}>Pay in-app (Razorpay)</Text>
-                    <Text style={styles.payBtnSub2}>Card / UPI · Auto-confirmed</Text>
-                  </View>
-                </>
-              )}
             </Pressable>
             <Pressable testID="mark-paid-btn" disabled={acting === 'mark'} onPress={markPaid} style={styles.markPaidBtn}>
               {acting === 'mark' ? <ActivityIndicator color={theme.color.onSurface} /> : <Text style={styles.markPaidText}>I&apos;ve paid — awaiting confirmation</Text>}

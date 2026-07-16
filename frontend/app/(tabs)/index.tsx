@@ -155,7 +155,7 @@ function TenantHome() {
         <View style={[styles.center, { padding: theme.spacing.xl }]}>
           <Ionicons name="hourglass-outline" size={48} color={theme.color.muted} />
           <Text style={[styles.emptyTitle, { marginTop: theme.spacing.lg }]}>Waiting for invitation</Text>
-          <Text style={styles.emptyDesc}>Ask your owner to add you with the email address {user?.email}.</Text>
+          <Text style={styles.emptyDesc}>Ask your owner to add you using the phone number {user?.phone}.</Text>
         </View>
       </SafeAreaView>
     );

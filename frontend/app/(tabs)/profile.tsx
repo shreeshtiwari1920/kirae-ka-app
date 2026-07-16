@@ -45,7 +45,7 @@ export default function Profile() {
               <Text style={styles.avatarText}>{(user?.name || 'U').charAt(0).toUpperCase()}</Text>
             </View>
             <Text style={styles.name}>{user?.name}</Text>
-            <Text style={styles.email}>{user?.email}</Text>
+            <Text style={styles.email}>{user?.phone}</Text>
             <View style={styles.roleBadge}>
               <Text style={styles.roleText}>{user?.role === 'owner' ? 'Owner' : 'Tenant'}</Text>
             </View>

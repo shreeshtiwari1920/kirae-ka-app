@@ -9,14 +9,14 @@ import { theme } from '@/src/theme';
 export default function AddTenant() {
   const router = useRouter();
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [room, setRoom] = useState('');
   const [rent, setRent] = useState('');
   const [rate, setRate] = useState('8');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const canSave = name && email && room && rent && rate;
+  const canSave = name && phone && room && rent && rate;
 
   const submit = async () => {
     setErr(null); setSaving(true);
@@ -24,7 +24,7 @@ export default function AddTenant() {
       await api('/tenants', {
         method: 'POST',
         body: {
-          name, email, room_number: room,
+          name, phone, room_number: room,
           monthly_rent: parseFloat(rent),
           rate_per_unit: parseFloat(rate),
         },
@@ -43,7 +43,7 @@ export default function AddTenant() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
           <Field label="Full name" testID="tenant-name" value={name} onChangeText={setName} placeholder="Rahul Sharma" />
-          <Field label="Email (used to link their account)" testID="tenant-email" value={email} onChangeText={setEmail} placeholder="tenant@gmail.com" keyboardType="email-address" autoCapitalize="none" />
+          <Field label="Phone number (used to link their account)" testID="tenant-phone" value={phone} onChangeText={setPhone} placeholder="10-digit mobile e.g. 9876543210" keyboardType="phone-pad" />
           <Field label="Room number" testID="tenant-room" value={room} onChangeText={setRoom} placeholder="101" />
           <Field label="Monthly rent (₹)" testID="tenant-rent" value={rent} onChangeText={setRent} placeholder="9000" keyboardType="numeric" />
           <Field label="Electricity rate (₹/unit)" testID="tenant-rate" value={rate} onChangeText={setRate} placeholder="8" keyboardType="decimal-pad" />

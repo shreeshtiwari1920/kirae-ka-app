@@ -66,8 +66,9 @@ export default function TenantDetail() {
     const eOut = elec[0]?.outstanding || 0;
     const total = pending + eOut;
     const text = encodeURIComponent(`Hi ${tenant.name}, this is a friendly reminder that ${fmtINR(total)} is currently due on KiraeKa. Thank you!`);
-    const phoneOrEmpty = ''; // No phone stored; open universal WA
-    Linking.openURL(`https://wa.me/${phoneOrEmpty}?text=${text}`);
+    // Strip leading + for wa.me
+    const waPhone = (tenant.phone || '').replace(/[^0-9]/g, '');
+    Linking.openURL(`https://wa.me/${waPhone}?text=${text}`);
   };
 
   const deleteTenant = async () => {

@@ -1,0 +1,180 @@
+{
+  "app_name": "KiraeKa",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A highly legible, trust-first utility interface prioritizing fast data entry and clear financial records over decorative flair.",
+  "color": {
+    "surface": "#F9F9F8",
+    "onSurface": "#1C1C1E",
+    "surfaceSecondary": "#FFFFFF",
+    "onSurfaceSecondary": "#1C1C1E",
+    "surfaceTertiary": "#F2F2F0",
+    "onSurfaceTertiary": "#3A3A3C",
+    "surfaceInverse": "#1C1C1E",
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#2F4F2F",
+    "brandPrimary": "#2F4F2F",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#4A6B48",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#E8F0E7",
+    "onBrandTertiary": "#2F4F2F",
+    "success": "#34C759",
+    "onSuccess": "#FFFFFF",
+    "warning": "#FF9500",
+    "onWarning": "#FFFFFF",
+    "error": "#FF3B30",
+    "onError": "#FFFFFF",
+    "info": "#8E8E93",
+    "onInfo": "#FFFFFF",
+    "border": "#E5E5EA",
+    "borderStrong": "#C7C7CC",
+    "divider": "#E5E5EA"
+  },
+  "typography": {
+    "displayFontFamily": "Plus Jakarta Sans",
+    "textFontFamily": "Plus Jakarta Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous iOS-native rhythm. Screen edges use lg padding. Items in lists use md gap.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Use on bottom tab bar",
+      "Use on sticky headers above scrolling content",
+      "Floating action buttons"
+    ],
+    "dont's": [
+      "Cards in dense lists",
+      "Body content areas",
+      "Form fields"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Auth Landing",
+      "purpose": "Google sign-in gateway",
+      "states": {
+        "loading": "Spinner in button",
+        "empty": "N/A",
+        "error": "Standard alert toast"
+      },
+      "layout": "Center-aligned hero illustration with a large 'Continue with Google' button pinned near the bottom. Clean, welcoming white space above."
+    },
+    {
+      "name": "Owner Dashboard (Home)",
+      "purpose": "List of tenants and their pending dues.",
+      "states": {
+        "loading": "Skeleton list",
+        "empty": "Illustration of empty house with CTA to 'Add Tenant'",
+        "error": "Retry button"
+      },
+      "layout": "Sticky glass header with total outstanding balance. FlatList of tenant rows beneath. Each row shows name, relative pending amount, and explicit payment status. Floating FAB (+Add tenant) above the bottom safe area/tab bar."
+    },
+    {
+      "name": "Tenant Dashboard (Home)",
+      "purpose": "Single view of current dues (rent + electricity) for the tenant.",
+      "states": {
+        "loading": "Skeleton card",
+        "empty": "Illustration of receipts indicating no active bills.",
+        "error": "Retry button"
+      },
+      "layout": "Hero card at the top displaying total current dues with 'Pay via UPI' and 'Pay in-app' primary CTAs. Below it, a scrollable list of historical bills and electricity readings. The hero card should feel distinctly like a utility bill."
+    },
+    {
+      "name": "Tenant Detail (Owner View)",
+      "purpose": "Drill-down into a specific tenant's history and active bills.",
+      "states": {
+        "loading": "Skeleton screen",
+        "empty": "Empty history list",
+        "error": "Retry button"
+      },
+      "layout": "Header with tenant name and total dues. Two primary actions below header: 'Add Bill' and 'Add Reading'. Scrollable history segmented by Rent and Electricity. Includes a 'Send WhatsApp Reminder' button if there is an overdue balance."
+    },
+    {
+      "name": "Add Bill / Reading Form",
+      "purpose": "Form to record new charges.",
+      "states": {
+        "loading": "Spinner on sticky save button",
+        "empty": "N/A",
+        "error": "Inline form errors"
+      },
+      "layout": "Single-column input form. Large numpad-friendly input for amounts. Sticky 'Save' button fixed at the bottom."
+    },
+    {
+      "name": "Notifications",
+      "purpose": "Alerts for marked-as-paid bills, reminders, and confirmations.",
+      "states": {
+        "loading": "Skeleton list",
+        "empty": "Empty inbox illustration",
+        "error": "Retry button"
+      },
+      "layout": "Standard list of cards displaying notification message and timestamp. Unread dot indicator on new items."
+    },
+    {
+      "name": "Profile",
+      "purpose": "Settings and UPI configuration.",
+      "states": {
+        "loading": "Skeleton profile",
+        "empty": "N/A",
+        "error": "Toast on failed update"
+      },
+      "layout": "Sectioned list. Critical section for Owner is 'Payment Setup' where they can input their UPI VPA. Includes a clear 'Log Out' button."
+    }
+  ],
+  "images": {
+    "empty_house": {
+      "url": "https://images.unsplash.com/photo-1745545830367-dff0b7961a4e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzZ8MHwxfHNlYXJjaHwyfHxlbXB0eSUyMGhvdXNlJTIwaWxsdXN0cmF0aW9uJTIwbWluaW1hbGlzdHxlbnwwfHx8fDE3ODQyMjU4NDl8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Minimalist white structure open door"
+    },
+    "empty_bills": {
+      "url": "https://images.unsplash.com/photo-1579808352667-5db8c02598ce?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzF8MHwxfHNlYXJjaHwzfHxyZWNlaXB0JTIwaW52b2ljZSUyMG1pbmltYWxpc3QlMjBpbGx1c3RyYXRpb258ZW58MHx8fHwxNzg0MjI1ODQ5fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Stack of white minimal receipts"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the color palette. Blue, Purple, and Orange are banned. Use the deep moss green (#2F4F2F) as the primary brand color to convey financial trust.",
+    "Implement a 3-tab bottom navigation: Home, Notifications, Profile.",
+    "For the Tenant Dashboard and Bill Details, ensure the 'Pay via UPI' and 'Pay in-app' buttons are highly distinct. Prioritize 'Pay via UPI' for zero-fee preference.",
+    "Use Phosphor icons consistently across all screens.",
+    "Ensure generous padding (lg) and a highly legible iOS-native layout with clear hierarchy of text sizes.",
+    "The Owner Dashboard should feature a Floating Action Button (FAB) wrapped in glassmorphism for adding a new tenant.",
+    "On the Owner View of the Tenant Detail screen, include the 'WhatsApp Reminder' button for overdue bills.",
+    "Incorporate the 'empty_house' image for the Owner Dashboard when there are no tenants, and 'empty_bills' for empty states relating to bills and receipts."
+  ]
+}

@@ -126,6 +126,7 @@ function TenantHome() {
   const [elecActing, setElecActing] = useState(false);
   const [elecNotice, setElecNotice] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'bills' | 'electricity'>('bills');
 
   const load = useCallback(async () => {
     if (!user?.linked_tenant_id) {
@@ -200,80 +201,137 @@ function TenantHome() {
     } catch (e: any) { setElecNotice(e.message); } finally { setElecActing(false); }
   };
 
+  const renderHeader = () => (
+    <View style={{ gap: theme.spacing.md, marginBottom: theme.spacing.md }}>
+      <View style={styles.tenantHero} testID="tenant-hero">
+        <Text style={styles.heroLabel}>Total Due</Text>
+        <Text style={styles.heroAmount}>{fmtINR(totalDue)}</Text>
+        <View style={{ height: 1, backgroundColor: theme.color.brandSecondary, opacity: 0.3, marginVertical: theme.spacing.md }} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View>
+            <Text style={styles.heroBreakdownLabel}>Rent pending</Text>
+            <Text style={styles.heroBreakdownVal}>{fmtINR(pendingBills.reduce((s, b) => s + b.total_amt, 0))}</Text>
+          </View>
+          <View>
+            <Text style={styles.heroBreakdownLabel}>Electricity</Text>
+            <Text style={styles.heroBreakdownVal}>{fmtINR(elecOutstanding)}</Text>
+          </View>
+        </View>
+      </View>
+      <View style={styles.segmentedControl} testID="tenant-subtabs">
+        <Pressable
+          testID="subtab-bills"
+          onPress={() => setActiveTab('bills')}
+          style={[styles.segmentBtn, activeTab === 'bills' && styles.segmentBtnActive]}
+        >
+          <Text style={[styles.segmentText, activeTab === 'bills' && styles.segmentTextActive]}>
+            Bills{pendingBills.length > 0 ? ` · ${pendingBills.length}` : ''}
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="subtab-electricity"
+          onPress={() => setActiveTab('electricity')}
+          style={[styles.segmentBtn, activeTab === 'electricity' && styles.segmentBtnActive]}
+        >
+          <Text style={[styles.segmentText, activeTab === 'electricity' && styles.segmentTextActive]}>
+            Electricity{elecOutstanding > 0 ? ' · Due' : ''}
+          </Text>
+        </Pressable>
+      </View>
+      {err ? <Text style={styles.err}>{err}</Text> : null}
+      {activeTab === 'electricity' && elecOutstanding > 0 ? (
+        <View style={styles.elecCard} testID="tenant-electricity-card">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.sm }}>
+            <Ionicons name="flash" size={18} color={theme.color.warning} />
+            <Text style={styles.elecCardTitle}>Electricity Dues</Text>
+          </View>
+          <Text style={styles.elecCardAmount}>{fmtINR(elecOutstanding)}</Text>
+          <Text style={styles.elecCardSub}>outstanding at ₹{tenant?.rate_per_unit}/unit</Text>
+          {elecNotice ? <Text style={styles.notice}>{elecNotice}</Text> : null}
+          <View style={{ flexDirection: 'row', gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
+            <Pressable testID="pay-electricity-upi-btn" onPress={payElectricityUpi} style={styles.elecPayBtn}>
+              <Ionicons name="phone-portrait-outline" size={16} color={theme.color.onBrandPrimary} />
+              <Text style={styles.elecPayText}>Pay via UPI</Text>
+            </Pressable>
+            <Pressable testID="mark-electricity-paid-btn" disabled={elecActing} onPress={markElectricityPaid} style={styles.elecMarkBtn}>
+              {elecActing ? <ActivityIndicator size="small" color={theme.color.onSurface} /> : <Text style={styles.elecMarkText}>I&apos;ve paid</Text>}
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.c} edges={['top']} testID="tenant-home">
-      <FlatList
-        data={bills}
-        keyExtractor={(b) => b.bill_id}
-        contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 40, gap: theme.spacing.md }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-        ListHeaderComponent={
-          loading ? <ActivityIndicator color={theme.color.brand} /> : (
-            <View style={{ gap: theme.spacing.md, marginBottom: theme.spacing.md }}>
-              <View style={styles.tenantHero} testID="tenant-hero">
-                <Text style={styles.heroLabel}>Total Due</Text>
-                <Text style={styles.heroAmount}>{fmtINR(totalDue)}</Text>
-                <View style={{ height: 1, backgroundColor: theme.color.brandSecondary, opacity: 0.3, marginVertical: theme.spacing.md }} />
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <View>
-                    <Text style={styles.heroBreakdownLabel}>Rent pending</Text>
-                    <Text style={styles.heroBreakdownVal}>{fmtINR(pendingBills.reduce((s, b) => s + b.total_amt, 0))}</Text>
-                  </View>
-                  <View>
-                    <Text style={styles.heroBreakdownLabel}>Electricity</Text>
-                    <Text style={styles.heroBreakdownVal}>{fmtINR(elecOutstanding)}</Text>
-                  </View>
-                </View>
+      {activeTab === 'bills' ? (
+        <FlatList
+          data={bills}
+          keyExtractor={(b) => b.bill_id}
+          contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 40, gap: theme.spacing.md }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+          ListHeaderComponent={loading ? <ActivityIndicator color={theme.color.brand} /> : renderHeader()}
+          renderItem={({ item }) => (
+            <Pressable
+              testID={`bill-row-${item.bill_id}`}
+              onPress={() => router.push(`/bill/${item.bill_id}`)}
+              style={({ pressed }) => [styles.billCard, pressed && { opacity: 0.85 }]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.billPeriod}>{item.period_from} → {item.period_to}</Text>
+                <Text style={styles.billAmount}>{fmtINR(item.total_amt)}</Text>
               </View>
-              {elecOutstanding > 0 ? (
-                <View style={styles.elecCard} testID="tenant-electricity-card">
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.sm }}>
-                    <Ionicons name="flash" size={18} color={theme.color.warning} />
-                    <Text style={styles.elecCardTitle}>Electricity Dues</Text>
-                  </View>
-                  <Text style={styles.elecCardAmount}>{fmtINR(elecOutstanding)}</Text>
-                  <Text style={styles.elecCardSub}>outstanding at ₹{tenant?.rate_per_unit}/unit</Text>
-                  {elecNotice ? <Text style={styles.notice}>{elecNotice}</Text> : null}
-                  <View style={{ flexDirection: 'row', gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
-                    <Pressable testID="pay-electricity-upi-btn" onPress={payElectricityUpi} style={styles.elecPayBtn}>
-                      <Ionicons name="phone-portrait-outline" size={16} color={theme.color.onBrandPrimary} />
-                      <Text style={styles.elecPayText}>Pay via UPI</Text>
-                    </Pressable>
-                    <Pressable testID="mark-electricity-paid-btn" disabled={elecActing} onPress={markElectricityPaid} style={styles.elecMarkBtn}>
-                      {elecActing ? <ActivityIndicator size="small" color={theme.color.onSurface} /> : <Text style={styles.elecMarkText}>I&apos;ve paid</Text>}
-                    </Pressable>
-                  </View>
-                </View>
-              ) : null}
-              <Text style={styles.sectionTitle}>Bills</Text>
-              {err ? <Text style={styles.err}>{err}</Text> : null}
+              <View style={{ alignItems: 'flex-end', gap: 8 }}>
+                <StatusPill status={item.payment_status} />
+                <Ionicons name="chevron-forward" size={18} color={theme.color.info} />
+              </View>
+            </Pressable>
+          )}
+          ListEmptyComponent={!loading ? (
+            <View style={styles.empty} testID="empty-bills">
+              <Ionicons name="receipt-outline" size={48} color={theme.color.muted} />
+              <Text style={styles.emptyTitle}>No bills yet</Text>
+              <Text style={styles.emptyDesc}>Your owner hasn&apos;t created any bills yet.</Text>
             </View>
-          )
-        }
-        renderItem={({ item }) => (
-          <Pressable
-            testID={`bill-row-${item.bill_id}`}
-            onPress={() => router.push(`/bill/${item.bill_id}`)}
-            style={({ pressed }) => [styles.billCard, pressed && { opacity: 0.85 }]}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.billPeriod}>{item.period_from} → {item.period_to}</Text>
-              <Text style={styles.billAmount}>{fmtINR(item.total_amt)}</Text>
+          ) : null}
+        />
+      ) : (
+        <FlatList
+          data={elec}
+          keyExtractor={(e) => e.entry_id}
+          contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 40, gap: theme.spacing.md }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+          ListHeaderComponent={loading ? <ActivityIndicator color={theme.color.brand} /> : renderHeader()}
+          renderItem={({ item }) => (
+            <View style={styles.elecHistoryRow} testID={`elec-row-${item.entry_id}`}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.billPeriod}>{new Date(item.created_at).toLocaleDateString()}</Text>
+                <Text style={styles.elecHistoryTitle}>
+                  {item.units_consumed > 0
+                    ? `${item.units_consumed} units at ₹${item.rate_per_unit}/u`
+                    : 'Payment settlement'}
+                </Text>
+                <Text style={styles.elecHistorySub}>
+                  Bill {fmtINR(item.bill_amount)} · Paid {fmtINR(item.amount_paid)}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.elecHistoryLabel}>Balance</Text>
+                <Text style={[styles.elecHistoryVal, { color: item.outstanding > 0 ? theme.color.warning : theme.color.success }]}>
+                  {fmtINR(item.outstanding)}
+                </Text>
+              </View>
             </View>
-            <View style={{ alignItems: 'flex-end', gap: 8 }}>
-              <StatusPill status={item.payment_status} />
-              <Ionicons name="chevron-forward" size={18} color={theme.color.info} />
+          )}
+          ListEmptyComponent={!loading ? (
+            <View style={styles.empty} testID="empty-electricity">
+              <Ionicons name="flash-outline" size={48} color={theme.color.muted} />
+              <Text style={styles.emptyTitle}>No electricity readings yet</Text>
+              <Text style={styles.emptyDesc}>Your owner will log the first reading soon.</Text>
             </View>
-          </Pressable>
-        )}
-        ListEmptyComponent={!loading ? (
-          <View style={styles.empty}>
-            <Ionicons name="receipt-outline" size={48} color={theme.color.muted} />
-            <Text style={styles.emptyTitle}>No bills yet</Text>
-            <Text style={styles.emptyDesc}>Your owner hasn&apos;t created any bills yet.</Text>
-          </View>
-        ) : null}
-      />
+          ) : null}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -325,6 +383,16 @@ const styles = StyleSheet.create({
   billCard: { flexDirection: 'row', backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.lg, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border, alignItems: 'center' },
   billPeriod: { fontSize: 12, color: theme.color.muted },
   billAmount: { fontSize: 18, fontWeight: '700', color: theme.color.onSurface, marginTop: 4 },
+  segmentedControl: { flexDirection: 'row', backgroundColor: theme.color.surfaceTertiary, borderRadius: theme.radius.pill, padding: 4 },
+  segmentBtn: { flex: 1, paddingVertical: 10, borderRadius: theme.radius.pill, alignItems: 'center' },
+  segmentBtnActive: { backgroundColor: theme.color.surfaceSecondary, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  segmentText: { fontSize: 13, color: theme.color.muted, fontWeight: '600' },
+  segmentTextActive: { color: theme.color.brand },
+  elecHistoryRow: { flexDirection: 'row', backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.md, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border, alignItems: 'center' },
+  elecHistoryTitle: { fontSize: 15, fontWeight: '600', color: theme.color.onSurface, marginTop: 2 },
+  elecHistorySub: { fontSize: 12, color: theme.color.muted, marginTop: 2 },
+  elecHistoryLabel: { fontSize: 11, color: theme.color.muted },
+  elecHistoryVal: { fontSize: 15, fontWeight: '700', marginTop: 2 },
   elecCard: { backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.lg, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.warning },
   elecCardTitle: { fontSize: 14, fontWeight: '700', color: theme.color.onSurface },
   elecCardAmount: { fontSize: 26, fontWeight: '700', color: theme.color.onSurface },

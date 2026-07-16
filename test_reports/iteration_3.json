@@ -1,0 +1,37 @@
+{
+  "summary": "KiraeKa iteration 3 — Firebase Phone Auth swap regression. Backend: 14/14 pytest passed via /app/backend/tests/test_kiraeka_firebase.py (renamed/rewritten from test_kiraeka_phone.py). POST /api/auth/firebase correctly returns 422 for empty body, 401 for 'garbage', 401 for 'a.b.c' (JWKS-verification path wired). Legacy /api/auth/send-otp and /api/auth/verify-otp both return 404 (fully removed). All authenticated endpoints (/auth/me, /auth/set-role, /auth/profile PATCH, tenants CRUD, bills CRUD + mark-paid + confirm, electricity CRUD + mark-paid, notifications, seed/demo, logout) accept Bearer <seeded session_token> and behave correctly. Auto-link on tenant create (existing user with role=null and matching phone gets promoted to role=tenant with linked_tenant_id/linked_owner_id set) verified. Electricity rate preservation across tenant PATCH verified (historical entry keeps original rate). Frontend: login screen renders with 'Firebase will send you a 6-digit code' copy, NO 'DEV MODE' banner. phone-input + send-otp-btn + login-error testIDs present. Client-side normalization surfaces 'Enter a valid phone number' friendly error correctly via login-error. Tapping Send OTP with a plausible number triggers REAL Firebase reCAPTCHA v2 challenge (image challenge appeared) — no crash, app remains responsive. Seeded session_token in localStorage.kiraeka_session_token bypasses login and lands on tabs home showing all 3 seeded tenants (Rahul/Priya/Amit) with correct pending amounts. Owner tenant-detail screen renders cleanly with edit-tenant-btn and BILLS/ELECTRICITY sections. No red screens, no runtime crashes. Only pre-existing non-blocking RN Web console warnings ('shadow* deprecated', 'props.pointerEvents deprecated') carried over from iteration_2.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Console warning 'shadow* style props are deprecated. Use boxShadow.' (RN Web) — cosmetic, non-blocking. Reference: /app/frontend/app/(tabs)/index.tsx"},
+      {"component": "props.pointerEvents", "issue": "Console warning 'props.pointerEvents is deprecated. Use style.pointerEvents.' — cosmetic, non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_kiraeka_firebase.py",
+    "/app/test_reports/pytest/kiraeka_firebase.xml"
+  ],
+  "action_items": [
+    "Update /app/memory/test_credentials.md — it still documents the removed dev-mode OTP flow (dev_otp, dev_shortcut '123456', send-otp/verify-otp endpoints). Rewrite to describe Firebase Phone Auth + test-phone strategy (Firebase Console → Authentication → Phone → 'Phone numbers for testing') and the direct-MongoDB seed pattern used by tests.",
+    "(Optional / carried over from iteration_2) Migrate RN Web shadow* → boxShadow and props.pointerEvents → style.pointerEvents to silence console warnings."
+  ],
+  "critical_code_review_comments": [
+    "server.py Firebase verification is correct: JWKS fetched from Google's securetoken@system.gserviceaccount.com, RS256 with audience=FIREBASE_PROJECT_ID and issuer=https://securetoken.google.com/<pid>, ExpiredSignatureError mapped to 401, generic PyJWTError mapped to 401, missing/unknown kid → 401. JWKS cache with 1-hour TTL and forced refresh on unknown-kid is a nice touch.",
+    "server.py firebase_login: matching-phone user with role=null gets auto-linked to any orphan tenant slot at signup time (same logic as the create_tenant auto-link) — both directions covered.",
+    "server.py: FIREBASE_PROJECT_ID is fetched via os.environ[...] (mandatory) so a misconfigured deploy fails fast — good.",
+    "login.tsx handles both Platform.OS==='web' (RecaptchaVerifier + signInWithPhoneNumber) and native (FirebaseRecaptchaVerifierModal + PhoneAuthProvider.verifyPhoneNumber) — properly branched. Friendly error mapping covers invalid-phone, too-many-requests, quota-exceeded, billing-not-enabled, captcha-check-failed.",
+    "AuthContext.loginWithFirebaseIdToken calls POST /api/auth/firebase with {id_token} and stores session_token — matches backend contract."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_kiraeka_firebase.py (created; rewrites/replaces /app/backend/tests/test_kiraeka_phone.py — the old file was DELETED because its dev-OTP endpoints no longer exist)"
+  ],
+  "success_rate": {"backend": "100% (14/14 pytest)", "frontend": "100% on scoped checks (login render + Firebase error surfacing + seeded-session home + tenant detail; no red screens)"},
+  "seed_data_creation": "For frontend regression: seeded 1 owner user + user_session directly in MongoDB, then called POST /api/seed/demo which creates 3 tenants (+919000000101/102/103) with 1 pending + 1 confirmed bill each and 1 electricity reading. Session token used for the localStorage bypass has now been logged out; safe to leave DB as-is (subsequent test runs generate fresh random phones).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "IMPORTANT: /api/auth/send-otp and /api/auth/verify-otp are GONE — do NOT use the dev-OTP flow. To create an authenticated session in tests, seed users + user_sessions rows directly in MongoDB (see helper `_seed_user` in /app/backend/tests/test_kiraeka_firebase.py) and use the returned session_token as Bearer. For frontend: set localStorage.kiraeka_session_token = <seeded_token> before navigating to '/'. The login screen intentionally invokes real Firebase — tapping Send OTP with any 10-digit number will trigger a real reCAPTCHA challenge in the automated browser (not a bug). Subtab testIDs (subtab-bills / subtab-electricity) live on the TENANT-role home in app/(tabs)/index.tsx, NOT on the owner's app/tenant/[id].tsx (which uses stacked BILLS/ELECTRICITY sections). /app/memory/test_credentials.md is STALE and needs a rewrite (see action_items).",
+  "rca_of_issue": "N/A — Firebase auth swap regression. No new bugs found; all changes work as designed."
+}

@@ -1,6 +1,6 @@
 """
 KiraeKa backend — small-landlord rent + electricity tracker.
-Phone + OTP auth (DEV-MODE: OTP returned in response until real SMS gateway is wired).
+Phone auth via Firebase (client verifies OTP end-to-end; server verifies Firebase ID token).
 MongoDB storage. FastAPI. No Razorpay — UPI deep link only.
 """
 from fastapi import FastAPI, APIRouter, Header, HTTPException
@@ -9,9 +9,13 @@ from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import re
-import random
+import time
+import json
 import logging
 import uuid
+import httpx
+import jwt
+from jwt.algorithms import RSAAlgorithm
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
@@ -23,24 +27,19 @@ load_dotenv(ROOT_DIR / ".env")
 mongo_url = os.environ["MONGO_URL"]
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ["DB_NAME"]]
+FIREBASE_PROJECT_ID = os.environ["FIREBASE_PROJECT_ID"]
 
 app = FastAPI(title="KiraeKa API")
 api = APIRouter(prefix="/api")
 
-# Universal dev-shortcut code that always verifies any phone number.
-# Remove / disable this when wiring a real SMS gateway.
-DEV_SHORTCUT_OTP = "123456"
-OTP_TTL_MINUTES = 5
+# Google's JWKS endpoint for Firebase secure token verification
+FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+_jwks_cache: dict = {"keys": {}, "expires_at": 0.0}
 
 
 # ---------- Models ----------
-class OtpSendRequest(BaseModel):
-    phone: str
-
-
-class OtpVerifyRequest(BaseModel):
-    phone: str
-    code: str
+class FirebaseLoginRequest(BaseModel):
+    id_token: str
 
 
 class RoleSetRequest(BaseModel):
@@ -159,68 +158,69 @@ def user_to_out(u: dict) -> dict:
 
 
 # ---------- Auth ----------
-@api.post("/auth/send-otp")
-async def send_otp(payload: OtpSendRequest):
-    """DEV-MODE: generates a real 6-digit OTP, stores it with 5-min expiry, and returns it in the response.
-    In production, swap out the `dev_otp` return value for an actual SMS send.
-    """
-    phone = normalize_phone(payload.phone)
-    code = f"{random.randint(100000, 999999)}"
-    await db.otp_codes.update_one(
-        {"phone": phone},
-        {
-            "$set": {
-                "phone": phone,
-                "code": code,
-                "expires_at": now_utc() + timedelta(minutes=OTP_TTL_MINUTES),
-                "created_at": now_utc(),
-                "attempts": 0,
-            }
-        },
-        upsert=True,
-    )
-    logger.info(f"[DEV-OTP] phone={phone} code={code} (shortcut={DEV_SHORTCUT_OTP})")
-    return {
-        "sent": True,
-        "phone": phone,
-        "dev_mode": True,
-        "dev_otp": code,
-        "dev_shortcut": DEV_SHORTCUT_OTP,
-        "message": "DEV MODE — OTP returned in response. In production this would go via SMS.",
-    }
+async def _get_firebase_jwks() -> dict:
+    if _jwks_cache["keys"] and time.time() < _jwks_cache["expires_at"]:
+        return _jwks_cache["keys"]
+    async with httpx.AsyncClient(timeout=10) as c:
+        r = await c.get(FIREBASE_JWKS_URL)
+        r.raise_for_status()
+        data = r.json()
+    keys = {k["kid"]: RSAAlgorithm.from_jwk(json.dumps(k)) for k in data["keys"]}
+    _jwks_cache["keys"] = keys
+    _jwks_cache["expires_at"] = time.time() + 3600
+    return keys
 
 
-@api.post("/auth/verify-otp")
-async def verify_otp(payload: OtpVerifyRequest):
-    phone = normalize_phone(payload.phone)
-    code = (payload.code or "").strip()
+async def _verify_firebase_id_token(id_token: str) -> dict:
+    try:
+        header = jwt.get_unverified_header(id_token)
+    except jwt.PyJWTError as e:
+        raise HTTPException(401, f"Malformed token: {e}")
+    kid = header.get("kid")
+    if not kid:
+        raise HTTPException(401, "Token missing kid")
+    keys = await _get_firebase_jwks()
+    key = keys.get(kid)
+    if not key:
+        _jwks_cache["expires_at"] = 0
+        keys = await _get_firebase_jwks()
+        key = keys.get(kid)
+        if not key:
+            raise HTTPException(401, "Unknown signing key")
+    try:
+        claims = jwt.decode(
+            id_token,
+            key=key,
+            algorithms=["RS256"],
+            audience=FIREBASE_PROJECT_ID,
+            issuer=f"https://securetoken.google.com/{FIREBASE_PROJECT_ID}",
+        )
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(401, "Token expired")
+    except jwt.PyJWTError as e:
+        raise HTTPException(401, f"Invalid token: {e}")
+    if not claims.get("sub"):
+        raise HTTPException(401, "Token missing sub")
+    return claims
 
-    # Dev shortcut always works
-    if code != DEV_SHORTCUT_OTP:
-        rec = await db.otp_codes.find_one({"phone": phone}, {"_id": 0})
-        if not rec:
-            raise HTTPException(400, "No OTP requested for this number")
-        exp = rec.get("expires_at")
-        if exp and exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        if exp and exp < now_utc():
-            raise HTTPException(400, "OTP expired — please request a new one")
-        if rec.get("attempts", 0) >= 5:
-            raise HTTPException(429, "Too many attempts — request a new OTP")
-        if rec["code"] != code:
-            await db.otp_codes.update_one({"phone": phone}, {"$inc": {"attempts": 1}})
-            raise HTTPException(400, "Incorrect OTP")
-    # Consume the OTP record
-    await db.otp_codes.delete_one({"phone": phone})
 
-    # Upsert user by phone
+@api.post("/auth/firebase")
+async def firebase_login(payload: FirebaseLoginRequest):
+    claims = await _verify_firebase_id_token(payload.id_token)
+    phone = claims.get("phone_number")
+    if not phone:
+        raise HTTPException(400, "Firebase token has no phone_number claim (was it a phone-auth token?)")
+    firebase_uid = claims["sub"]
+
     existing = await db.users.find_one({"phone": phone}, {"_id": 0})
     if existing:
         user_id = existing["user_id"]
-        await db.users.update_one({"user_id": user_id}, {"$set": {"last_login": now_utc()}})
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {"last_login": now_utc(), "firebase_uid": firebase_uid}},
+        )
     else:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
-        # Auto-link: any unclaimed tenant slot with matching phone?
         slot = await db.tenants.find_one({"phone": phone, "linked_user_id": None}, {"_id": 0})
         role = None
         linked_tenant_id = None
@@ -236,6 +236,7 @@ async def verify_otp(payload: OtpVerifyRequest):
         await db.users.insert_one({
             "user_id": user_id,
             "phone": phone,
+            "firebase_uid": firebase_uid,
             "name": "",
             "role": role,
             "linked_tenant_id": linked_tenant_id,
@@ -254,6 +255,7 @@ async def verify_otp(payload: OtpVerifyRequest):
     })
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     return {"session_token": session_token, "user": user_to_out(user)}
+
 
 
 @api.get("/auth/me")
@@ -729,8 +731,6 @@ async def startup():
     await db.bills.create_index("bill_id", unique=True)
     await db.electricity.create_index("tenant_id")
     await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
-    await db.otp_codes.create_index("phone", unique=True)
-    await db.otp_codes.create_index("expires_at", expireAfterSeconds=0)
 
 
 @app.on_event("shutdown")

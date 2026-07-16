@@ -11,20 +11,10 @@ export type User = {
   upi_vpa?: string | null;
 };
 
-type OtpSendResult = {
-  sent: boolean;
-  phone: string;
-  dev_mode?: boolean;
-  dev_otp?: string;
-  dev_shortcut?: string;
-  message?: string;
-};
-
 type AuthCtx = {
   user: User | null;
   loading: boolean;
-  sendOtp: (phone: string) => Promise<OtpSendResult>;
-  verifyOtp: (phone: string, code: string) => Promise<void>;
+  loginWithFirebaseIdToken: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   setRole: (role: 'owner' | 'tenant') => Promise<void>;
@@ -40,10 +30,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUser = useCallback(async () => {
     try {
       const t = await getToken();
-      if (!t) {
-        setUser(null);
-        return;
-      }
+      if (!t) { setUser(null); return; }
       const res = await api('/auth/me');
       setUser(res.user);
     } catch {
@@ -54,22 +41,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     (async () => {
-      try {
-        await refreshUser();
-      } finally {
-        setLoading(false);
-      }
+      try { await refreshUser(); } finally { setLoading(false); }
     })();
   }, [refreshUser]);
 
-  const sendOtp = useCallback(async (phone: string): Promise<OtpSendResult> => {
-    return await api('/auth/send-otp', { method: 'POST', body: { phone }, auth: false });
-  }, []);
-
-  const verifyOtp = useCallback(async (phone: string, code: string) => {
-    const res = await api('/auth/verify-otp', {
+  const loginWithFirebaseIdToken = useCallback(async (idToken: string) => {
+    const res = await api('/auth/firebase', {
       method: 'POST',
-      body: { phone, code },
+      body: { id_token: idToken },
       auth: false,
     });
     await saveToken(res.session_token);
@@ -94,7 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, sendOtp, verifyOtp, logout, refreshUser, setRole, updateProfile }}
+      value={{ user, loading, loginWithFirebaseIdToken, logout, refreshUser, setRole, updateProfile }}
     >
       {children}
     </AuthContext.Provider>

@@ -1,0 +1,273 @@
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl, Image } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { api } from '@/src/api/client';
+import { theme, fmtINR } from '@/src/theme';
+
+function StatusPill({ status }: { status: string }) {
+  const map: Record<string, { bg: string; fg: string; label: string }> = {
+    pending: { bg: '#FFF4E5', fg: theme.color.warning, label: 'Pending' },
+    marked_paid: { bg: '#E5F0FF', fg: '#0A66C2', label: 'Awaiting Confirmation' },
+    confirmed: { bg: '#E7F7EC', fg: theme.color.success, label: 'Confirmed' },
+    paid_online: { bg: theme.color.brandTertiary, fg: theme.color.brand, label: 'Paid Online' },
+  };
+  const s = map[status] || { bg: theme.color.surfaceTertiary, fg: theme.color.muted, label: status };
+  return (
+    <View style={{ backgroundColor: s.bg, paddingHorizontal: 10, paddingVertical: 4, borderRadius: theme.radius.pill }}>
+      <Text style={{ color: s.fg, fontSize: 11, fontWeight: '600' }}>{s.label}</Text>
+    </View>
+  );
+}
+
+// -------------------- Owner Home --------------------
+function OwnerHome() {
+  const router = useRouter();
+  const [tenants, setTenants] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setErr(null);
+      const res = await api('/tenants');
+      setTenants(res.tenants);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const total = tenants.reduce((s, t) => s + (t.pending_amount || 0), 0);
+
+  const renderItem = ({ item }: { item: any }) => (
+    <Pressable
+      testID={`tenant-card-${item.tenant_id}`}
+      onPress={() => router.push(`/tenant/${item.tenant_id}`)}
+      style={({ pressed }) => [styles.tenantRow, pressed && { opacity: 0.8 }]}
+    >
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.tenantName}>{item.name}</Text>
+        <Text style={styles.tenantSub}>Room {item.room_number} · {item.status === 'active' ? 'Active' : 'Invited'}</Text>
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={[styles.pending, { color: item.pending_amount > 0 ? theme.color.warning : theme.color.success }]}>
+          {fmtINR(item.pending_amount || 0)}
+        </Text>
+        <Text style={styles.pendingLabel}>{item.pending_amount > 0 ? 'due' : 'clear'}</Text>
+      </View>
+    </Pressable>
+  );
+
+  return (
+    <SafeAreaView style={styles.c} edges={['top']} testID="owner-home">
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.headerLabel}>Total Outstanding</Text>
+          <Text style={styles.headerAmount} testID="owner-total-outstanding">{fmtINR(total)}</Text>
+        </View>
+        <View style={styles.headerRight}>
+          <Text style={styles.headerHint}>{tenants.length} tenants</Text>
+        </View>
+      </View>
+
+      {loading ? (
+        <View style={styles.center}><ActivityIndicator color={theme.color.brand} /></View>
+      ) : (
+        <FlatList
+          data={tenants}
+          keyExtractor={(t) => t.tenant_id}
+          renderItem={renderItem}
+          contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 120, gap: theme.spacing.md }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+          ListEmptyComponent={
+            <View style={styles.empty} testID="empty-tenants">
+              <Image source={{ uri: 'https://images.unsplash.com/photo-1745545830367-dff0b7961a4e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzZ8MHwxfHNlYXJjaHwyfHxlbXB0eSUyMGhvdXNlJTIwaWxsdXN0cmF0aW9uJTIwbWluaW1hbGlzdHxlbnwwfHx8fDE3ODQyMjU4NDl8MA&ixlib=rb-4.1.0&q=85' }} style={styles.emptyImg} />
+              <Text style={styles.emptyTitle}>No tenants yet</Text>
+              <Text style={styles.emptyDesc}>Tap the + button to add your first tenant.</Text>
+            </View>
+          }
+          ListHeaderComponent={err ? <Text style={styles.err}>{err}</Text> : null}
+        />
+      )}
+
+      <Pressable
+        testID="add-tenant-fab"
+        onPress={() => router.push('/tenant/add')}
+        style={({ pressed }) => [styles.fab, pressed && { opacity: 0.9 }]}
+      >
+        <Ionicons name="add" size={26} color={theme.color.onBrandPrimary} />
+        <Text style={styles.fabText}>Add tenant</Text>
+      </Pressable>
+    </SafeAreaView>
+  );
+}
+
+// -------------------- Tenant Home --------------------
+function TenantHome() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const [bills, setBills] = useState<any[]>([]);
+  const [elec, setElec] = useState<any[]>([]);
+  const [tenant, setTenant] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!user?.linked_tenant_id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setErr(null);
+      const [tRes, bRes, eRes] = await Promise.all([
+        api(`/tenants/${user.linked_tenant_id}`),
+        api(`/tenants/${user.linked_tenant_id}/bills`),
+        api(`/tenants/${user.linked_tenant_id}/electricity`),
+      ]);
+      setTenant(tRes.tenant);
+      setBills(bRes.bills);
+      setElec(eRes.entries);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [user]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  if (!user?.linked_tenant_id) {
+    return (
+      <SafeAreaView style={styles.c} testID="tenant-waiting">
+        <View style={[styles.center, { padding: theme.spacing.xl }]}>
+          <Ionicons name="hourglass-outline" size={48} color={theme.color.muted} />
+          <Text style={[styles.emptyTitle, { marginTop: theme.spacing.lg }]}>Waiting for invitation</Text>
+          <Text style={styles.emptyDesc}>Ask your owner to add you with the email address {user?.email}.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const pendingBills = bills.filter((b) => b.payment_status === 'pending' || b.payment_status === 'marked_paid');
+  const elecOutstanding = elec[0]?.outstanding || 0;
+  const totalDue = pendingBills.reduce((s, b) => s + b.total_amt, 0) + elecOutstanding;
+
+  return (
+    <SafeAreaView style={styles.c} edges={['top']} testID="tenant-home">
+      <FlatList
+        data={bills}
+        keyExtractor={(b) => b.bill_id}
+        contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 40, gap: theme.spacing.md }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+        ListHeaderComponent={
+          loading ? <ActivityIndicator color={theme.color.brand} /> : (
+            <View style={{ gap: theme.spacing.md, marginBottom: theme.spacing.md }}>
+              <View style={styles.tenantHero} testID="tenant-hero">
+                <Text style={styles.heroLabel}>Total Due</Text>
+                <Text style={styles.heroAmount}>{fmtINR(totalDue)}</Text>
+                <View style={{ height: 1, backgroundColor: theme.color.brandSecondary, opacity: 0.3, marginVertical: theme.spacing.md }} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <View>
+                    <Text style={styles.heroBreakdownLabel}>Rent pending</Text>
+                    <Text style={styles.heroBreakdownVal}>{fmtINR(pendingBills.reduce((s, b) => s + b.total_amt, 0))}</Text>
+                  </View>
+                  <View>
+                    <Text style={styles.heroBreakdownLabel}>Electricity</Text>
+                    <Text style={styles.heroBreakdownVal}>{fmtINR(elecOutstanding)}</Text>
+                  </View>
+                </View>
+              </View>
+              <Text style={styles.sectionTitle}>Bills</Text>
+              {err ? <Text style={styles.err}>{err}</Text> : null}
+            </View>
+          )
+        }
+        renderItem={({ item }) => (
+          <Pressable
+            testID={`bill-row-${item.bill_id}`}
+            onPress={() => router.push(`/bill/${item.bill_id}`)}
+            style={({ pressed }) => [styles.billCard, pressed && { opacity: 0.85 }]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.billPeriod}>{item.period_from} → {item.period_to}</Text>
+              <Text style={styles.billAmount}>{fmtINR(item.total_amt)}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 8 }}>
+              <StatusPill status={item.payment_status} />
+              <Ionicons name="chevron-forward" size={18} color={theme.color.info} />
+            </View>
+          </Pressable>
+        )}
+        ListEmptyComponent={!loading ? (
+          <View style={styles.empty}>
+            <Ionicons name="receipt-outline" size={48} color={theme.color.muted} />
+            <Text style={styles.emptyTitle}>No bills yet</Text>
+            <Text style={styles.emptyDesc}>Your owner hasn&apos;t created any bills yet.</Text>
+          </View>
+        ) : null}
+      />
+    </SafeAreaView>
+  );
+}
+
+export default function Home() {
+  const { user } = useAuth();
+  if (user?.role === 'tenant') return <TenantHome />;
+  return <OwnerHome />;
+}
+
+const styles = StyleSheet.create({
+  c: { flex: 1, backgroundColor: theme.color.surface },
+  header: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
+    paddingTop: theme.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.color.border,
+    backgroundColor: theme.color.surfaceSecondary,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  headerLabel: { fontSize: 12, color: theme.color.muted, marginBottom: 2 },
+  headerAmount: { fontSize: 28, fontWeight: '700', color: theme.color.onSurface },
+  headerRight: { alignItems: 'flex-end' },
+  headerHint: { fontSize: 13, color: theme.color.muted },
+  tenantRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.lg, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border, gap: theme.spacing.md },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.color.brandTertiary, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 18, fontWeight: '700', color: theme.color.brand },
+  tenantName: { fontSize: 16, fontWeight: '600', color: theme.color.onSurface },
+  tenantSub: { fontSize: 12, color: theme.color.muted, marginTop: 2 },
+  pending: { fontSize: 16, fontWeight: '700' },
+  pendingLabel: { fontSize: 11, color: theme.color.muted, marginTop: 2 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  empty: { alignItems: 'center', padding: theme.spacing['2xl'], gap: theme.spacing.sm },
+  emptyImg: { width: 160, height: 160, borderRadius: theme.radius.lg, marginBottom: theme.spacing.md, opacity: 0.9 },
+  emptyTitle: { fontSize: 18, fontWeight: '700', color: theme.color.onSurface },
+  emptyDesc: { fontSize: 14, color: theme.color.muted, textAlign: 'center' },
+  fab: { position: 'absolute', right: theme.spacing.lg, bottom: 110, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.color.brand, paddingHorizontal: 20, paddingVertical: 14, borderRadius: theme.radius.pill, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  fabText: { color: theme.color.onBrandPrimary, fontWeight: '600' },
+  err: { color: theme.color.error, textAlign: 'center', padding: theme.spacing.md },
+  tenantHero: { backgroundColor: theme.color.brand, padding: theme.spacing.xl, borderRadius: theme.radius.lg },
+  heroLabel: { fontSize: 13, color: '#C8D4C7' },
+  heroAmount: { fontSize: 40, fontWeight: '700', color: theme.color.onBrandPrimary, marginTop: 4 },
+  heroBreakdownLabel: { fontSize: 11, color: '#C8D4C7', marginBottom: 2 },
+  heroBreakdownVal: { fontSize: 15, color: theme.color.onBrandPrimary, fontWeight: '600' },
+  sectionTitle: { fontSize: 13, fontWeight: '600', color: theme.color.muted, marginTop: theme.spacing.md, textTransform: 'uppercase', letterSpacing: 0.5 },
+  billCard: { flexDirection: 'row', backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.lg, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border, alignItems: 'center' },
+  billPeriod: { fontSize: 12, color: theme.color.muted },
+  billAmount: { fontSize: 18, fontWeight: '700', color: theme.color.onSurface, marginTop: 4 },
+});
